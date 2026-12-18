@@ -3,6 +3,7 @@
 Pawns do not block paths; a pawn can jump, so only walls remove edges.
 """
 
+import heapq
 from collections import deque
 
 from .state import GameState
@@ -53,6 +54,37 @@ def shortest_path(state: GameState, player: int) -> tuple[tuple[int, int], ...] 
 
 def path_exists(state: GameState, player: int) -> bool:
     return shortest_path(state, player) is not None
+
+
+def astar_path(state: GameState, player: int) -> tuple[tuple[int, int], ...] | None:
+    """A* path using the number of rows still left as the heuristic."""
+    start = state.pawns[player]
+    goal_row = state.goal_row(player)
+    if start[0] == goal_row:
+        return (start,)
+
+    def remaining_rows(pos: tuple[int, int]) -> int:
+        return abs(pos[0] - goal_row)
+
+    open_nodes = [(remaining_rows(start), 0, start)]
+    best_cost = {start: 0}
+    previous: dict[tuple[int, int], tuple[int, int] | None] = {start: None}
+    while open_nodes:
+        _, cost, current = heapq.heappop(open_nodes)
+        if cost != best_cost.get(current):
+            continue
+        if current[0] == goal_row:
+            return _reconstruct(previous, current)
+        for nxt in neighbors(state, current):
+            next_cost = cost + 1
+            if next_cost < best_cost.get(nxt, 10**9):
+                best_cost[nxt] = next_cost
+                previous[nxt] = current
+                heapq.heappush(
+                    open_nodes,
+                    (next_cost + remaining_rows(nxt), next_cost, nxt),
+                )
+    return None
 
 
 def _reconstruct(

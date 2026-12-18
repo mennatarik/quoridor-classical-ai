@@ -1,4 +1,6 @@
-from engine.pathfinder import path_exists, shortest_path, step_blocked
+import pytest
+
+from engine.pathfinder import astar_path, path_exists, shortest_path, step_blocked
 from engine.state import GameState
 
 
@@ -66,3 +68,28 @@ def test_pawn_already_on_the_goal_row_has_a_one_square_path():
     state = GameState(board_size=5, pawns=((4, 2), (0, 1)), winner=0)
 
     assert shortest_path(state, 0) == ((4, 2),)
+    assert astar_path(state, 0) == ((4, 2),)
+
+
+@pytest.mark.parametrize(
+    "walls",
+    [
+        frozenset(),
+        frozenset({(0, 1)}),
+        frozenset({(2, 0), (2, 2)}),
+        frozenset({(2, 0), (2, 2), (2, 3)}),
+    ],
+)
+def test_astar_reaches_the_same_distance_as_breadth_first_search(walls):
+    state = GameState(board_size=5, horizontal_walls=walls)
+
+    for player in (0, 1):
+        breadth_first = shortest_path(state, player)
+        astar = astar_path(state, player)
+        if breadth_first is None:
+            assert astar is None
+            continue
+        assert astar is not None
+        assert len(astar) == len(breadth_first)
+        assert astar[0] == state.pawns[player]
+        assert astar[-1][0] == state.goal_row(player)
