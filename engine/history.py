@@ -20,22 +20,27 @@ class HistoryManager:
         return nxt
 
     def undo(self, state: GameState, plies: int = 1) -> GameState:
-        if plies != 1:
-            raise ValueError("plies must be 1")
-        if not self._undo:
+        # Human versus computer passes plies=2 so one undo removes both the human move and the reply.
+        if plies not in (1, 2):
+            raise ValueError("plies must be 1 or 2")
+        if len(self._undo) < plies:
             return state
-        action = self._undo.pop()
-        self._redo.append(action)
-        return _invert(state, action)
+        for _ in range(plies):
+            action = self._undo.pop()
+            state = _invert(state, action)
+            self._redo.append(action)
+        return state
 
     def redo(self, state: GameState, plies: int = 1) -> GameState:
-        if plies != 1:
-            raise ValueError("plies must be 1")
-        if not self._redo:
+        if plies not in (1, 2):
+            raise ValueError("plies must be 1 or 2")
+        if len(self._redo) < plies:
             return state
-        action = self._redo.pop()
-        self._undo.append(action)
-        return apply_action(state, action)
+        for _ in range(plies):
+            action = self._redo.pop()
+            state = apply_action(state, action)
+            self._undo.append(action)
+        return state
 
     def clear(self) -> None:
         self._undo.clear()

@@ -83,6 +83,50 @@ def test_clear_drops_both_stacks():
     assert history.redo(state) is state
 
 
+def test_two_ply_undo_and_redo_restore_both_moves():
+    history = HistoryManager()
+    state = GameState(board_size=5)
+    human = history.do(state, PawnMove(0, (0, 2), (1, 2)))
+    reply = history.do(human, WallMove(1, "V", 1, 1))
+
+    restored = history.undo(reply, plies=2)
+    replay = history.redo(restored, plies=2)
+
+    assert restored.pawns == state.pawns
+    assert restored.vertical_walls == frozenset()
+    assert restored.walls_left == state.walls_left
+    assert restored.current_player == 0
+    assert replay.pawns == reply.pawns
+    assert replay.vertical_walls == reply.vertical_walls
+    assert replay.walls_left == reply.walls_left
+    assert replay.current_player == reply.current_player
+
+
+def test_two_ply_undo_does_nothing_when_only_one_move_is_stored():
+    history = HistoryManager()
+    state = GameState(board_size=5)
+    played = history.do(state, PawnMove(0, (0, 2), (1, 2)))
+
+    assert history.undo(played, plies=2) is played
+
+    restored = history.undo(played)
+    assert restored.pawns == state.pawns
+
+
+def test_two_ply_redo_does_nothing_when_only_one_move_was_undone():
+    history = HistoryManager()
+    state = GameState(board_size=5)
+    human = history.do(state, PawnMove(0, (0, 2), (1, 2)))
+    reply = history.do(human, PawnMove(1, (4, 2), (3, 2)))
+    once = history.undo(reply)
+
+    assert history.redo(once, plies=2) is once
+
+    back = history.redo(once)
+    assert back.pawns == reply.pawns
+    assert back.current_player == reply.current_player
+
+
 def test_an_illegal_move_is_not_recorded():
     history = HistoryManager()
     state = GameState(board_size=5)
