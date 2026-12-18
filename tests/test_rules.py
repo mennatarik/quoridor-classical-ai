@@ -117,6 +117,29 @@ def test_a_wall_between_the_pawns_forbids_the_jump():
     assert (5, 4) not in dests
 
 
+def test_reaching_the_goal_row_ends_the_game():
+    state = GameState(board_size=5, pawns=((3, 2), (4, 0)))
+
+    nxt = apply_action(state, PawnMove(0, (3, 2), (4, 2)))
+
+    assert nxt.winner == 0
+    assert nxt.pawns[0] == (4, 2)
+    assert nxt.current_player == 0
+    assert legal_actions(nxt) == ()
+    with pytest.raises(ValueError):
+        apply_action(nxt, PawnMove(0, (4, 2), (4, 1)))
+
+
+def test_the_second_player_wins_by_reaching_row_zero():
+    state = GameState(board_size=5, pawns=((4, 0), (1, 2)), current_player=1)
+
+    nxt = apply_action(state, PawnMove(1, (1, 2), (0, 2)))
+
+    assert nxt.winner == 1
+    assert nxt.current_player == 1
+    assert legal_actions(nxt) == ()
+
+
 def test_apply_rejects_the_wrong_player_and_an_illegal_square():
     state = GameState()
 

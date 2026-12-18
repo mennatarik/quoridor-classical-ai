@@ -69,9 +69,10 @@ def apply_action(state: GameState, action: PawnMove) -> GameState:
         raise ValueError("it is not this player's turn")
     if action not in legal_actions(state):
         raise ValueError("illegal pawn move")
-    pawns = (state.pawns[0], state.pawns[1])
     if action.player == 0:
         pawns = (action.dst, state.pawns[1])
     else:
         pawns = (state.pawns[0], action.dst)
-    return replace(state, pawns=pawns, current_player=1 - state.current_player)
+    winner = action.player if action.dst[0] == state.goal_row(action.player) else None
+    next_player = state.current_player if winner is not None else 1 - state.current_player
+    return replace(state, pawns=pawns, current_player=next_player, winner=winner)
