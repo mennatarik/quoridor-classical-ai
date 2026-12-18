@@ -50,6 +50,73 @@ def test_a_finished_game_accepts_no_further_move():
         apply_action(state, PawnMove(0, (0, 4), (1, 4)))
 
 
+def test_an_open_straight_jump_does_not_offer_the_diagonal_squares():
+    state = GameState(board_size=9, pawns=((4, 4), (5, 4)))
+
+    dests = {move.dst for move in legal_actions(state)}
+
+    assert (6, 4) in dests
+    assert (5, 3) not in dests
+    assert (5, 5) not in dests
+    assert (5, 4) not in dests
+
+
+def test_a_wall_behind_the_opponent_turns_the_jump_into_diagonals():
+    state = GameState(
+        board_size=9,
+        pawns=((4, 4), (5, 4)),
+        horizontal_walls=frozenset({(5, 3)}),
+    )
+
+    dests = {move.dst for move in legal_actions(state)}
+
+    assert (6, 4) not in dests
+    assert (5, 3) in dests
+    assert (5, 5) in dests
+
+    nxt = apply_action(state, PawnMove(0, (4, 4), (5, 3)))
+    assert nxt.pawns == ((5, 3), (5, 4))
+    assert nxt.current_player == 1
+
+
+def test_a_side_wall_removes_only_that_diagonal_jump():
+    state = GameState(
+        board_size=9,
+        pawns=((4, 4), (5, 4)),
+        horizontal_walls=frozenset({(5, 3)}),
+        vertical_walls=frozenset({(4, 3)}),
+    )
+
+    dests = {move.dst for move in legal_actions(state)}
+
+    assert (5, 3) not in dests
+    assert (5, 5) in dests
+
+
+def test_the_edge_of_the_board_also_turns_the_jump_into_diagonals():
+    state = GameState(board_size=5, pawns=((3, 2), (4, 2)))
+
+    dests = {move.dst for move in legal_actions(state)}
+
+    assert (4, 1) in dests
+    assert (4, 3) in dests
+
+
+def test_a_wall_between_the_pawns_forbids_the_jump():
+    state = GameState(
+        board_size=9,
+        pawns=((4, 4), (5, 4)),
+        horizontal_walls=frozenset({(4, 3)}),
+    )
+
+    dests = {move.dst for move in legal_actions(state)}
+
+    assert (6, 4) not in dests
+    assert (5, 3) not in dests
+    assert (5, 5) not in dests
+    assert (5, 4) not in dests
+
+
 def test_apply_rejects_the_wrong_player_and_an_illegal_square():
     state = GameState()
 

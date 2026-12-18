@@ -28,9 +28,36 @@ def legal_actions(state: GameState) -> tuple[PawnMove, ...]:
         if not state.on_board(nxt[0], nxt[1]) or step_blocked(state, src, nxt):
             continue
         if nxt == opponent:
+            moves.extend(_jump_landings(state, player, src, opponent, row_delta, col_delta))
             continue
         moves.append(PawnMove(player, src, nxt))
     return tuple(moves)
+
+
+def _jump_landings(
+    state: GameState,
+    player: int,
+    src: tuple[int, int],
+    opponent: tuple[int, int],
+    row_delta: int,
+    col_delta: int,
+) -> tuple[PawnMove, ...]:
+    straight = (opponent[0] + row_delta, opponent[1] + col_delta)
+    straight_open = state.on_board(straight[0], straight[1]) and not step_blocked(
+        state, opponent, straight
+    )
+    # Diagonal steps are only legal when the straight jump is blocked by a wall or the edge of the board.
+    if straight_open:
+        return (PawnMove(player, src, straight),)
+    if row_delta != 0:
+        sides = ((opponent[0], opponent[1] - 1), (opponent[0], opponent[1] + 1))
+    else:
+        sides = ((opponent[0] - 1, opponent[1]), (opponent[0] + 1, opponent[1]))
+    landings = []
+    for side in sides:
+        if state.on_board(side[0], side[1]) and not step_blocked(state, opponent, side):
+            landings.append(PawnMove(player, src, side))
+    return tuple(landings)
 
 
 def apply_action(state: GameState, action: PawnMove) -> GameState:
