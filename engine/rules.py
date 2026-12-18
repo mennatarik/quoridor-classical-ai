@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-from .pathfinder import step_blocked
+from .pathfinder import path_exists, step_blocked
 from .state import GameState
 
 
@@ -85,7 +85,7 @@ def _wall_moves(state: GameState) -> tuple[WallMove, ...]:
         for col in range(limit):
             for orientation in ("H", "V"):
                 move = WallMove(player, orientation, row, col)
-                if _wall_fits(state, move):
+                if _wall_fits(state, move) and _keeps_both_paths(state, move):
                     moves.append(move)
     return tuple(moves)
 
@@ -115,6 +115,11 @@ def _wall_fits(state: GameState, action: WallMove) -> bool:
     if (action.row, action.col) in state.horizontal_walls:
         return False
     return True
+
+
+def _keeps_both_paths(state: GameState, action: WallMove) -> bool:
+    candidate = _place_wall(state, action)
+    return path_exists(candidate, 0) and path_exists(candidate, 1)
 
 
 def _place_wall(state: GameState, action: WallMove) -> GameState:

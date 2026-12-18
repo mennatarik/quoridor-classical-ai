@@ -201,6 +201,27 @@ def test_a_player_with_no_walls_left_cannot_place_one():
         apply_action(state, WallMove(0, "H", 2, 1))
 
 
+def test_a_wall_that_seals_either_player_is_rejected():
+    seals_first = GameState(
+        board_size=5,
+        pawns=((0, 0), (4, 2)),
+        vertical_walls=frozenset({(0, 1)}),
+    )
+    seals_second = GameState(
+        board_size=5,
+        pawns=((0, 2), (4, 4)),
+        vertical_walls=frozenset({(3, 2)}),
+    )
+
+    for state, move in (
+        (seals_first, WallMove(0, "H", 0, 0)),
+        (seals_second, WallMove(0, "H", 3, 3)),
+    ):
+        assert move not in legal_actions(state)
+        with pytest.raises(ValueError):
+            apply_action(state, move)
+
+
 def test_a_fitting_wall_is_spent_and_the_turn_passes():
     state = GameState(board_size=5)
     move = WallMove(0, "H", 2, 1)
