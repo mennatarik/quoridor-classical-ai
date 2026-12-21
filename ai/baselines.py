@@ -1,14 +1,17 @@
-"""Easy AI baselines: uniform random and one-ply greedy shortest-path."""
+"""Easy AI baselines: uniform random and one-ply greedy shortest-path.
+
+Moves come from engine/rules.py (PawnMove / WallMove objects).
+"""
 
 from __future__ import annotations
 
 import random
 from typing import Any, Callable, Iterable
 
+from engine.rules import apply_action, legal_actions
 from engine.state import GameState
 
 from .evaluator import shortest_path_length
-from .search import _fallback_apply_move, _fallback_pawn_moves
 
 Move = Any
 LegalMovesFn = Callable[[GameState], Iterable[Move]]
@@ -22,7 +25,7 @@ def choose_random_move(
     legal_moves_fn: LegalMovesFn | None = None,
 ) -> Move:
     """Easy AI, random mode: uniform choice among legal moves."""
-    moves = list((legal_moves_fn or _fallback_pawn_moves)(state))
+    moves = list((legal_moves_fn or legal_actions)(state))
     if not moves:
         raise ValueError("No legal moves available")
     return (rng or random).choice(moves)
@@ -41,8 +44,8 @@ def choose_greedy_move(
     minus how much it lengthens (i.e. how much it shortens) our own. An immediate
     win always wins. Ties are broken uniformly at random.
     """
-    get_moves = legal_moves_fn or _fallback_pawn_moves
-    apply_move = apply_move_fn or _fallback_apply_move
+    get_moves = legal_moves_fn or legal_actions
+    apply_move = apply_move_fn or apply_action
     generator = rng or random
 
     moves = list(get_moves(state))

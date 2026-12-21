@@ -15,12 +15,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ai.baselines import choose_greedy_move, choose_random_move
-from ai.search import (
-    _fallback_apply_move,
-    _fallback_pawn_moves,
-    choose_hard_move,
-    choose_medium_move,
-)
+from ai.search import choose_hard_move, choose_medium_move
+from engine.rules import apply_action, legal_actions
 from engine.state import GameState
 
 Move = Any
@@ -65,8 +61,8 @@ def play_game(
     apply_move_fn: Callable[[GameState, Move], GameState] | None = None,
 ) -> tuple[int | None, int]:
     """Play one game. Returns (winner or None for a draw, plies played)."""
-    get_moves = legal_moves_fn or _fallback_pawn_moves
-    apply_move = apply_move_fn or _fallback_apply_move
+    get_moves = legal_moves_fn or legal_actions
+    apply_move = apply_move_fn or apply_action
 
     state = start
     plies = 0
@@ -147,8 +143,15 @@ def make_players(seed: int = 0, hard_time_limit: float = 2.0) -> dict[str, Playe
         "Greedy": greedy,
         # "Easy" is the greedy baseline; it is the stronger of the two Easy options.
         "Easy": greedy,
-        "Medium": lambda s: choose_medium_move(s, depth=3),
-        "Hard": lambda s: choose_hard_move(s, time_limit=hard_time_limit).move,
+        "Medium": lambda s: choose_medium_move(
+            s, depth=3, legal_moves_fn=legal_actions, apply_move_fn=apply_action
+        ),
+        "Hard": lambda s: choose_hard_move(
+            s,
+            time_limit=hard_time_limit,
+            legal_moves_fn=legal_actions,
+            apply_move_fn=apply_action,
+        ).move,
     }
 
 

@@ -6,7 +6,7 @@ import pytest
 
 from ai.baselines import choose_greedy_move, choose_random_move
 from ai.evaluator import evaluate, shortest_path_length
-from ai.search import _fallback_apply_move, _fallback_pawn_moves
+from engine.rules import PawnMove, apply_action, legal_actions
 from engine.state import GameState
 from experiments.run_matches import play_game, run_series
 
@@ -71,30 +71,29 @@ def test_evaluate_terminal_states_are_extreme():
 def test_random_baseline_returns_legal_move():
     state = GameState(board_size=5, walls_per_player=1, pawns=((1, 2), (3, 2)))
     move = choose_random_move(state, random.Random(1))
-    assert move in _fallback_pawn_moves(state)
+    assert move in legal_actions(state)
 
 
 def test_greedy_takes_winning_step():
     state = GameState(board_size=5, walls_per_player=0, pawns=((3, 2), (1, 0)))
-    move = choose_greedy_move(state, random.Random(0), apply_move_fn=_fallback_apply_move)
-    assert move == ("move", (4, 2))
+    move = choose_greedy_move(state, random.Random(0))
+    assert move == PawnMove(0, (3, 2), (4, 2))
 
 
 def test_greedy_returns_legal_move():
     state = GameState(board_size=7, walls_per_player=2, pawns=((2, 3), (4, 3)))
-    move = choose_greedy_move(state, random.Random(0), apply_move_fn=_fallback_apply_move)
-    assert move in _fallback_pawn_moves(state)
+    move = choose_greedy_move(state, random.Random(0))
+    assert move in legal_actions(state)
 
 
 def test_play_game_reaches_a_winner_with_pawn_only_players():
     def greedy(s):
-        return choose_greedy_move(s, random.Random(0), apply_move_fn=_fallback_apply_move)
+        return choose_greedy_move(s, random.Random(0))
 
     winner, plies = play_game(
         {0: greedy, 1: greedy},
         GameState(board_size=5, walls_per_player=0),
         max_plies=100,
-        apply_move_fn=_fallback_apply_move,
     )
     assert winner in (0, 1)
     assert 0 < plies <= 100
@@ -107,7 +106,7 @@ def test_run_series_alternates_first_player_and_counts_games():
         return choose_random_move(s, rng)
 
     def greedy_player(s):
-        return choose_greedy_move(s, rng, apply_move_fn=_fallback_apply_move)
+        return choose_greedy_move(s, rng)
 
     result = run_series(
         "Greedy",
@@ -118,7 +117,6 @@ def test_run_series_alternates_first_player_and_counts_games():
         board_size=5,
         walls_per_player=0,
         max_plies=200,
-        apply_move_fn=_fallback_apply_move,
     )
     assert result.games == 4
     assert result.wins_a + result.wins_b + result.draws == 4
