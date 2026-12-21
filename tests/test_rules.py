@@ -1,6 +1,15 @@
+import random
+
 import pytest
 
-from engine.rules import PawnMove, WallMove, apply_action, legal_actions
+from engine.rules import (
+    PawnMove,
+    WallMove,
+    _keeps_both_paths,
+    _wall_fits,
+    apply_action,
+    legal_actions,
+)
 from engine.state import GameState
 
 
@@ -237,3 +246,58 @@ def test_a_fitting_wall_is_spent_and_the_turn_passes():
     assert nxt.current_player == 1
     assert nxt.pawns == state.pawns
     assert nxt.winner is None
+
+
+def _exhaustive_walls(state: GameState) -> set[WallMove]:
+    player = state.current_player
+    if state.walls_left[player] <= 0:
+        return set()
+    limit = state.board_size - 1
+    found = set()
+    for row in range(limit):
+        for col in range(limit):
+            for orientation in ("H", "V"):
+                move = WallMove(player, orientation, row, col)
+                if _wall_fits(state, move) and _keeps_both_paths(state, move):
+                    found.add(move)
+    return found
+
+
+def _random_state(rng: random.Random, size: int) -> GameState:
+    squares = [(row, col) for row in range(size) for col in range(size)]
+    first, second = rng.sample(squares, 2)
+    anchors = [(row, col) for row in range(size - 1) for col in range(size - 1)]
+    rng.shuffle(anchors)
+    horizontal: set[tuple[int, int]] = set()
+    vertical: set[tuple[int, int]] = set()
+    for row, col in anchors[: rng.randint(0, 4)]:
+        if rng.choice(("H", "V")) == "H":
+            horizontal.add((row, col))
+        else:
+            vertical.add((row, col))
+    return GameState(
+        board_size=size,
+        walls_per_player=10,
+        pawns=(first, second),
+        walls_left=(rng.randint(1, 10), rng.randint(1, 10)),
+        horizontal_walls=frozenset(horizontal),
+        vertical_walls=frozenset(vertical),
+        current_player=rng.choice((0, 1)),
+    )
+
+
+def test_a_wall_off_the_shortest_path_stays_legal():
+    state = GameState(board_size=5)
+    walls = {move for move in legal_actions(state) if isinstance(move, WallMove)}
+
+    assert WallMove(0, "H", 0, 0) in walls
+    assert WallMove(0, "V", 3, 3) in walls
+
+
+def test_fast_wall_list_matches_a_full_path_check_on_random_boards():
+    rng = random.Random(472)
+    for size in (5, 7):
+        for _ in range(12):
+            state = _random_state(rng, size)
+            found = {move for move in legal_actions(state) if isinstance(move, WallMove)}
+            assert found == _exhaustive_walls(state)
