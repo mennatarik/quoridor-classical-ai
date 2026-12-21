@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-from .pathfinder import path_exists, step_blocked
+from .pathfinder import path_exists, shortest_path, step_blocked
 from .state import GameState
 
 
@@ -79,13 +79,17 @@ def _wall_moves(state: GameState) -> tuple[WallMove, ...]:
     player = state.current_player
     if state.walls_left[player] <= 0:
         return ()
+    routes = (shortest_path(state, 0), shortest_path(state, 1))
+    if routes[0] is None or routes[1] is None:
+        return ()
+    path_edges = (_path_edges(routes[0]), _path_edges(routes[1]))
     limit = state.board_size - 1
     moves = []
     for row in range(limit):
         for col in range(limit):
             for orientation in ("H", "V"):
                 move = WallMove(player, orientation, row, col)
-                if _wall_fits(state, move) and _keeps_both_paths(state, move):
+                if _wall_fits(state, move) and _wall_keeps_paths(state, move, path_edges):
                     moves.append(move)
     return tuple(moves)
 
@@ -113,6 +117,50 @@ def _wall_fits(state: GameState, action: WallMove) -> bool:
     if (action.row + 1, action.col) in state.vertical_walls:
         return False
     if (action.row, action.col) in state.horizontal_walls:
+        return False
+    return True
+
+
+def _path_edges(
+    path: tuple[tuple[int, int], ...],
+) -> set[frozenset[tuple[int, int]]]:
+    return {frozenset((path[i], path[i + 1])) for i in range(len(path) - 1)}
+
+
+def _wall_edges(action: WallMove) -> tuple[frozenset[tuple[int, int]], frozenset[tuple[int, int]]]:
+    row, col = action.row, action.col
+    if action.orientation == "H":
+        return (
+            frozenset(((row, col), (row + 1, col))),
+            frozenset(((row, col + 1), (row + 1, col + 1))),
+        )
+    return (
+        frozenset(((row, col), (row, col + 1))),
+        frozenset(((row + 1, col), (row + 1, col + 1))),
+    )
+
+
+def _blocks_path(action: WallMove, edges: set[frozenset[tuple[int, int]]]) -> bool:
+    first, second = _wall_edges(action)
+    return first in edges or second in edges
+
+
+def _wall_keeps_paths(
+    state: GameState,
+    action: WallMove,
+    path_edges: tuple[set[frozenset[tuple[int, int]]], set[frozenset[tuple[int, int]]]],
+) -> bool:
+    cuts = (
+        _blocks_path(action, path_edges[0]),
+        _blocks_path(action, path_edges[1]),
+    )
+    # A wall that leaves a player's current shortest path intact cannot seal that player.
+    if not cuts[0] and not cuts[1]:
+        return True
+    candidate = _place_wall(state, action)
+    if cuts[0] and not path_exists(candidate, 0):
+        return False
+    if cuts[1] and not path_exists(candidate, 1):
         return False
     return True
 
