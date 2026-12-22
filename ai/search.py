@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import time
 from typing import Callable, Iterable, Sequence
 
-from ai.ordering import order_moves
+from ai.ordering import rank_candidates
 from engine.state import GameState
 
 Move = tuple
@@ -43,29 +43,16 @@ def _state_key(state: GameState) -> tuple:
 
 
 def _resolve_engine_legal_moves() -> LegalMovesFn:
-    try:
-        from engine import rules  # type: ignore
+    # Imported here because engine_adapter imports this module.
+    from .engine_adapter import search_legal_moves
 
-        for name in ("legal_moves", "get_legal_moves", "generate_legal_moves"):
-            fn = getattr(rules, name, None)
-            if callable(fn):
-                return fn  # type: ignore[return-value]
-    except ImportError:
-        pass
-    return _fallback_pawn_moves
+    return search_legal_moves
 
 
 def _resolve_engine_apply_move() -> ApplyMoveFn:
-    try:
-        from engine import rules  # type: ignore
+    from .engine_adapter import search_apply_move
 
-        for name in ("apply_move", "make_move"):
-            fn = getattr(rules, name, None)
-            if callable(fn):
-                return fn  # type: ignore[return-value]
-    except ImportError:
-        pass
-    return _fallback_apply_move
+    return search_apply_move
 
 
 def _resolve_evaluator() -> EvaluateFn:
@@ -155,71 +142,19 @@ def default_evaluate(state: GameState, root_player: int) -> float:
     return float((opp_dist - my_dist) * 10 + wall_diff * 2 + lateral_pressure)
 
 
-def _wall_relevance_key(state: GameState, move: Move) -> tuple[int, int]:
-    """Smaller is more relevant: distance to opponent, then distance to midpoint."""
-    if not (isinstance(move, tuple) and len(move) >= 3 and move[0] == "wall"):
-        return (-1, -1)
-    _, anchor = move[1], move[2]
-    ar, ac = anchor
-    opp_r, opp_c = state.pawns[1 - state.current_player]
-    my_r, my_c = state.pawns[state.current_player]
-
-    opp_dist = abs(ar - opp_r) + abs(ac - opp_c)
-    mid_r = (my_r + opp_r) // 2
-    mid_c = (my_c + opp_c) // 2
-    mid_dist = abs(ar - mid_r) + abs(ac - mid_c)
-    return (opp_dist, mid_dist)
-
-
 def select_candidate_moves(
     state: GameState,
     legal_moves: Sequence[Move],
     *,
     apply_move_fn: ApplyMoveFn,
     max_walls: int = 8,
-    wall_radius: int = 3,
     is_root: bool = False,
 ) -> list[Move]:
-    """Keep all pawn moves and only the most relevant subset of wall moves."""
-    if not legal_moves:
-        return []
-
-    pawn_moves: list[Move] = []
-    wall_moves: list[Move] = []
-    for move in legal_moves:
-        if isinstance(move, tuple) and move[0] == "wall":
-            wall_moves.append(move)
-        else:
-            pawn_moves.append(move)
-
-    if not wall_moves or max_walls <= 0:
-        return order_moves(state, pawn_moves, player=state.current_player, apply_move_fn=apply_move_fn)
-
-    # Filter walls near the opponent/midpoint first so we don't score 200+ walls.
-    opp_r, opp_c = state.pawns[1 - state.current_player]
-    nearby_walls = [
-        w
-        for w in wall_moves
-        if (abs(w[2][0] - opp_r) + abs(w[2][1] - opp_c)) <= wall_radius
-    ]
-    pool = nearby_walls if nearby_walls else wall_moves
-    pool.sort(key=lambda w: _wall_relevance_key(state, w))
-
+    """Keep all pawn moves and only the most useful walls, strongest first."""
+    pawn_moves = [move for move in legal_moves if move[0] != "wall"]
+    wall_moves = [move for move in legal_moves if move[0] == "wall"]
     wall_cap = max_walls * 2 if is_root else max_walls
-    ordered_walls = order_moves(
-        state,
-        pool[: wall_cap * 2],
-        player=state.current_player,
-        apply_move_fn=apply_move_fn,
-    )[:wall_cap]
-
-    ordered_pawns = order_moves(
-        state,
-        pawn_moves,
-        player=state.current_player,
-        apply_move_fn=apply_move_fn,
-    )
-    return ordered_pawns + ordered_walls
+    return rank_candidates(state, pawn_moves, wall_moves, wall_cap, apply_move_fn)
 
 
 def _eval_cached(
@@ -237,6 +172,20 @@ def _eval_cached(
     return val
 
 
+def _leaf_score(
+    state: GameState,
+    depth_left: int,
+    root_player: int,
+    evaluate_fn: EvaluateFn,
+    eval_cache: dict[tuple[int, tuple], float],
+) -> float:
+    """Evaluation, adjusted so quick wins and slow losses are preferred."""
+    score = _eval_cached(state, root_player, evaluate_fn, eval_cache)
+    if state.winner is None:
+        return score
+    return score + depth_left if state.winner == root_player else score - depth_left
+
+
 def _minimax(
     state: GameState,
     depth: int,
@@ -246,19 +195,17 @@ def _minimax(
     evaluate_fn: EvaluateFn,
     eval_cache: dict[tuple[int, tuple], float],
     max_walls: int,
-    wall_radius: int,
     counter: list[int],
 ) -> float:
     counter[0] += 1
     if depth == 0 or state.winner is not None:
-        return _eval_cached(state, root_player, evaluate_fn, eval_cache)
+        return _leaf_score(state, depth, root_player, evaluate_fn, eval_cache)
 
     moves = select_candidate_moves(
         state,
         list(legal_moves_fn(state)),
         apply_move_fn=apply_move_fn,
         max_walls=max_walls,
-        wall_radius=wall_radius,
         is_root=False,
     )
     if not moves:
@@ -278,7 +225,6 @@ def _minimax(
                 evaluate_fn,
                 eval_cache,
                 max_walls,
-                wall_radius,
                 counter,
             )
             if val > best:
@@ -297,7 +243,6 @@ def _minimax(
             evaluate_fn,
             eval_cache,
             max_walls,
-            wall_radius,
             counter,
         )
         if val < best:
@@ -313,7 +258,6 @@ def minimax_fixed_depth(
     apply_move_fn: ApplyMoveFn | None = None,
     evaluate_fn: EvaluateFn | None = None,
     max_walls: int = 8,
-    wall_radius: int = 3,
 ) -> SearchResult:
     """Medium AI: fixed-depth minimax (enforces depth >= 3)."""
     if depth < 3:
@@ -344,7 +288,6 @@ def minimax_fixed_depth(
         legal,
         apply_move_fn=apply_fn,
         max_walls=max_walls,
-        wall_radius=wall_radius,
         is_root=True,
     )
 
@@ -361,7 +304,6 @@ def minimax_fixed_depth(
             eval_fn,
             eval_cache,
             max_walls=max(4, max_walls // 2),
-            wall_radius=wall_radius,
             counter=counter,
         )
         if score > best_score:
@@ -386,7 +328,6 @@ def choose_medium_move(
     apply_move_fn: ApplyMoveFn | None = None,
     evaluate_fn: EvaluateFn | None = None,
     max_walls: int = 8,
-    wall_radius: int = 3,
 ) -> Move:
     return minimax_fixed_depth(
         state,
@@ -395,7 +336,6 @@ def choose_medium_move(
         apply_move_fn=apply_move_fn,
         evaluate_fn=evaluate_fn,
         max_walls=max_walls,
-        wall_radius=wall_radius,
     ).move
 
 
@@ -409,15 +349,22 @@ def alpha_beta_search(
     apply_move_fn: ApplyMoveFn | None = None,
     evaluate_fn: EvaluateFn | None = None,
     max_walls: int = 8,
-    wall_radius: int = 3,
     deadline: float | None = None,
+    candidate_cache: dict[tuple, list[Move]] | None = None,
 ) -> tuple[Move, float, int]:
+    """One search to a fixed depth. Returns (move, score, nodes searched).
+
+    candidate_cache may be shared between calls on the same root. It keeps each
+    position's candidate moves with the best one found so far in front, so the next
+    iteration of iterative deepening prunes earlier.
+    """
     legal_fn = legal_moves_fn or _resolve_engine_legal_moves()
     apply_fn = apply_move_fn or _resolve_engine_apply_move()
     eval_fn = evaluate_fn or _resolve_evaluator()
     eval_cache: dict[tuple[int, tuple], float] = {}
     root_player = state.current_player
     nodes = [0]
+    ordered = {} if candidate_cache is None else candidate_cache
 
     def _ab(
         cur: GameState,
@@ -431,23 +378,23 @@ def alpha_beta_search(
 
         nodes[0] += 1
         if d == 0 or cur.winner is not None:
-            return _eval_cached(cur, root_player, eval_fn, eval_cache), None
+            return _leaf_score(cur, d, root_player, eval_fn, eval_cache), None
 
-        legal = list(legal_fn(cur))
-        if not legal:
+        key = (is_root_ply, _state_key(cur))
+        moves = ordered.get(key) if use_ordering else None
+        if moves is None:
+            moves = list(legal_fn(cur))
+            if use_ordering:
+                moves = select_candidate_moves(
+                    cur,
+                    moves,
+                    apply_move_fn=apply_fn,
+                    max_walls=max_walls if is_root_ply else max(4, max_walls // 2),
+                    is_root=is_root_ply,
+                )
+                ordered[key] = moves
+        if not moves:
             return _eval_cached(cur, root_player, eval_fn, eval_cache), None
-
-        if use_ordering:
-            moves = select_candidate_moves(
-                cur,
-                legal,
-                apply_move_fn=apply_fn,
-                max_walls=max_walls if is_root_ply else max(4, max_walls // 2),
-                wall_radius=wall_radius,
-                is_root=is_root_ply,
-            )
-        else:
-            moves = legal
 
         maximizing = cur.current_player == root_player
         best_move = moves[0]
@@ -464,6 +411,8 @@ def alpha_beta_search(
                     alpha = max(alpha, value)
                     if alpha >= beta:
                         break
+            if use_ordering:
+                ordered[key] = [best_move] + [m for m in moves if m != best_move]
             return value, best_move
 
         value = float("inf")
@@ -477,6 +426,8 @@ def alpha_beta_search(
                 beta = min(beta, value)
                 if alpha >= beta:
                     break
+        if use_ordering:
+            ordered[key] = [best_move] + [m for m in moves if m != best_move]
         return value, best_move
 
     score, best_move = _ab(state, depth, float("-inf"), float("inf"), True)
@@ -489,13 +440,12 @@ def choose_hard_move(
     state: GameState,
     *,
     time_limit: float = 2.0,
-    safety_margin: float = 0.05,
-    max_depth: int = 6,
+    safety_margin: float = 0.15,
+    max_depth: int = 20,
     legal_moves_fn: LegalMovesFn | None = None,
     apply_move_fn: ApplyMoveFn | None = None,
     evaluate_fn: EvaluateFn | None = None,
     max_walls: int = 8,
-    wall_radius: int = 3,
 ) -> SearchResult:
     """Hard AI: iterative deepening with alpha-beta pruning and move ordering."""
     start = time.perf_counter()
@@ -511,7 +461,6 @@ def choose_hard_move(
         legal,
         apply_move_fn=apply_fn,
         max_walls=max_walls,
-        wall_radius=wall_radius,
         is_root=True,
     )
     best_move = ordered_root[0] if ordered_root else ("move", state.pawns[state.current_player])
@@ -519,6 +468,7 @@ def choose_hard_move(
     depth_completed = 0
     total_nodes = 0
     timed_out = False
+    candidate_cache: dict[tuple, list[Move]] = {}
 
     for depth in range(1, max_depth + 1):
         if time.perf_counter() >= deadline:
@@ -534,8 +484,8 @@ def choose_hard_move(
                 apply_move_fn=apply_fn,
                 evaluate_fn=eval_fn,
                 max_walls=max_walls,
-                wall_radius=wall_radius,
                 deadline=deadline,
+                candidate_cache=candidate_cache,
             )
             total_nodes += nodes
             best_move = move

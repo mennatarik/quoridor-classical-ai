@@ -8,9 +8,10 @@ from __future__ import annotations
 import random
 from typing import Any, Callable, Iterable
 
-from engine.rules import apply_action, legal_actions
+from engine.rules import legal_actions
 from engine.state import GameState
 
+from .engine_adapter import apply_trusted
 from .evaluator import shortest_path_length
 
 Move = Any
@@ -40,12 +41,11 @@ def choose_greedy_move(
 ) -> Move:
     """Easy AI, greedy mode: one-ply lookahead on shortest-path distances.
 
-    Scores each legal move by how much it lengthens the opponent's shortest path
-    minus how much it lengthens (i.e. how much it shortens) our own. An immediate
-    win always wins. Ties are broken uniformly at random.
+    Picks the move that leaves the largest gap between the opponent's shortest path
+    and our own. An immediate win is always taken. Ties are broken uniformly at random.
     """
     get_moves = legal_moves_fn or legal_actions
-    apply_move = apply_move_fn or apply_action
+    apply_move = apply_move_fn or apply_trusted
     generator = rng or random
 
     moves = list(get_moves(state))

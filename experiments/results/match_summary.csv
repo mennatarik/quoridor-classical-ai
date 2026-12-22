@@ -1,0 +1,6 @@
+pairing,games,wins_a,wins_b,draws,win_rate_a,ci_low,ci_high,target,meets_target,mean_plies,slowest_move_a_s,slowest_move_b_s
+Easy vs Medium,50,7,43,0,0.14,0.07,0.262,,,60.8,0.032,1.379
+Easy vs Hard,50,1,49,0,0.02,0.004,0.105,,,55.3,0.064,2.052
+Medium vs Hard,50,11,39,0,0.22,0.128,0.352,,,58.9,1.458,1.984
+Hard vs Random,50,50,0,0,1.0,0.929,1.0,0.9,True,20.8,1.99,0.006
+Hard vs Greedy,50,49,1,0,0.98,0.895,0.996,0.7,True,59.2,1.995,0.042

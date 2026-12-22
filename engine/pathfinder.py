@@ -38,11 +38,26 @@ def shortest_path(state: GameState, player: int) -> tuple[tuple[int, int], ...] 
     if start[0] == goal_row:
         return (start,)
 
+    # Same search order as neighbors(), with the wall checks written inline: this loop
+    # is where the AI spends most of its time.
+    last = state.board_size - 1
+    h_walls = state.horizontal_walls
+    v_walls = state.vertical_walls
     queue: deque[tuple[int, int]] = deque([start])
     previous: dict[tuple[int, int], tuple[int, int] | None] = {start: None}
     while queue:
         current = queue.popleft()
-        for nxt in neighbors(state, current):
+        row, col = current
+        steps = []
+        if row > 0 and (row - 1, col) not in h_walls and (row - 1, col - 1) not in h_walls:
+            steps.append((row - 1, col))
+        if row < last and current not in h_walls and (row, col - 1) not in h_walls:
+            steps.append((row + 1, col))
+        if col > 0 and (row, col - 1) not in v_walls and (row - 1, col - 1) not in v_walls:
+            steps.append((row, col - 1))
+        if col < last and current not in v_walls and (row - 1, col) not in v_walls:
+            steps.append((row, col + 1))
+        for nxt in steps:
             if nxt in previous:
                 continue
             previous[nxt] = current

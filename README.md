@@ -2,7 +2,7 @@
 
 Two-player Quoridor on a square board. Each player moves a pawn or places a wall. The first pawn to reach the opposite side wins.
 
-The engine in this repository enforces the rules, checks that a wall never seals a goal, and can undo the last move. A window, computer opponents, and match experiments are not built yet. There is no demo video yet.
+The engine in this repository enforces the rules, checks that a wall never seals a goal, and can undo the last move. There are three computer opponents (Easy, Medium, and Hard) and a set of match experiments. The window is not built yet. There is no demo video yet.
 
 ## Rules
 
@@ -57,7 +57,7 @@ pytest
 
 On Windows, activate the virtual environment with `.venv\Scripts\activate`.
 
-`requirements.txt` installs Pygame, pytest, NumPy, and Matplotlib. The tests need pytest. The other packages are for the window and the experiments that are still to come.
+`requirements.txt` installs Pygame, pytest, NumPy, and Matplotlib. The tests need pytest and the charts need Matplotlib. Pygame is for the window that is still to come.
 
 ## Layout
 
@@ -69,13 +69,18 @@ quoridor-classical-ai/
 │   ├── rules.py            # legal pawn moves, jumps, and walls
 │   ├── pathfinder.py       # breadth-first search and A*
 │   └── history.py          # undo and redo
-├── ai/                     # opponents, evaluation, and search
+├── ai/
+│   ├── baselines.py        # Easy: random and greedy shortest-path
+│   ├── evaluator.py        # evaluation function and its weights
+│   ├── ordering.py         # which moves to search, and in what order
+│   ├── search.py           # Medium (minimax) and Hard (alpha-beta)
+│   └── engine_adapter.py   # plays Medium and Hard with engine moves
 ├── ui/                     # drawing, input, and screens
 ├── experiments/            # match series, timings, and charts
 └── tests/
 ```
 
-`engine/` is implemented. `ai/`, `ui/`, `experiments/`, and `main.py` are present so the rest of the game has a place to land. They do not play a game yet.
+`engine/`, `ai/`, and `experiments/` are implemented. `ui/` and `main.py` are present so the window has a place to land.
 
 ## How the pieces fit
 
@@ -136,19 +141,57 @@ state = GameState(board_size=5, walls_per_player=3)
 
 Allowed board sizes are 5, 7, 9, and 11. `board_size=9` and `walls_per_player=10` are the defaults.
 
+## Computer opponents
+
+Each function takes a `GameState` and returns a move that `apply_action` accepts.
+
+```python
+from ai.baselines import choose_greedy_move
+from ai.engine_adapter import hard_move, medium_move
+from engine import GameState, apply_action
+
+state = GameState()
+state = apply_action(state, choose_greedy_move(state))  # Easy
+state = apply_action(state, medium_move(state))         # Medium: minimax, depth 3
+state = apply_action(state, hard_move(state))           # Hard: up to 2 seconds
+```
+
+## Experiments
+
+```bash
+python -m experiments.run_matches          # 50 games per pairing, about 40 minutes
+python -m experiments.benchmark_search     # pruning and depth, about 1 minute
+python -m experiments.plots                # charts and table from the saved results
+```
+
+Add `--games 4` to `run_matches` for a quick check. Use `--out some_folder` to keep the saved results. `--board-size` and `--walls` change the board.
+
+Results on a 9 by 9 board with 10 walls each, 50 games per pairing with alternating sides:
+
+| Pairing | Result | Target |
+|---|---|---|
+| Easy vs Medium | 7 - 43 | |
+| Easy vs Hard | 1 - 49 | |
+| Medium vs Hard | 11 - 39 | |
+| Hard vs Random | 50 - 0 | at least 90%, met |
+| Hard vs Greedy | 49 - 1 | at least 70%, met |
+
+![Win rates](experiments/results/match_win_rates.png)
+
+The method, tuning, and limits are in [docs/evaluation_and_experiments.md](docs/evaluation_and_experiments.md).
+
 ## Tests
 
 ```bash
 pytest
 ```
 
-The tests cover starting positions, blocked steps, jumps, walls that overlap or cross, walls that seal a goal, and undo/redo of one and two plies.
+The tests cover starting positions, blocked steps, jumps, walls that overlap or cross, walls that seal a goal, undo/redo of one and two plies, the computer opponents, and the match runner.
 
 ## Still to come
 
 - The Pygame window: board, highlights, turn, walls remaining, and reset.
-- Choosing a computer opponent and playing against it.
-- Easy, medium, and hard search, plus the experiments and charts.
+- Choosing a computer opponent in the window and playing against it.
 - Screenshots.
 - A demo video.
 
