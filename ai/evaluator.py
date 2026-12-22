@@ -1,69 +1,60 @@
-"""Hand-crafted evaluation: wall-aware shortest paths, normalized for board size.
+"""Hand-crafted evaluation: shortest-path distances, normalized for board size.
 
-Wall convention (matches GameState's (board_size - 1) x (board_size - 1) anchor grid):
-- A horizontal wall anchored at (r, c) blocks vertical moves between rows r and r+1
-  in columns c and c+1.
-- A vertical wall anchored at (r, c) blocks horizontal moves between columns c and c+1
-  in rows r and r+1.
+Path distances come from engine/pathfinder.py, so the wall convention is defined once.
 """
 
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass
 
+from engine.pathfinder import shortest_path
 from engine.state import GameState
 
 
 @dataclass(frozen=True)
 class EvalWeights:
-    """Tunable weights. Path deltas are divided by board_size so cutoffs stay stable."""
+    """Tunable weights, in path steps: walls=1.5 values a spare wall at 1.5 steps.
+
+    Both terms are divided by board_size, so that trade-off is the same on every board.
+    """
 
     path: float = 1.0
-    walls: float = 0.1
+    walls: float = 1.5
     win: float = 10_000.0
 
 
 DEFAULT_WEIGHTS = EvalWeights()
 
 
-def _step_blocked(state: GameState, r1: int, c1: int, r2: int, c2: int) -> bool:
-    """True if a wall stops the one-cell step (r1, c1) -> (r2, c2)."""
-    if r1 == r2:  # horizontal step, columns differ by one
-        col = min(c1, c2)
-        return (r1, col) in state.vertical_walls or (r1 - 1, col) in state.vertical_walls
-    # vertical step, rows differ by one
-    row = min(r1, r2)
-    return (row, c1) in state.horizontal_walls or (row, c1 - 1) in state.horizontal_walls
+_path_cache: dict[tuple, int] = {}
+_PATH_CACHE_LIMIT = 100_000
+
+
+def clear_path_cache() -> None:
+    _path_cache.clear()
 
 
 def shortest_path_length(state: GameState, player: int) -> int:
-    """Wall-aware BFS distance from player's pawn to its goal row.
+    """Number of steps from player's pawn to its goal row, ignoring the opponent's pawn.
 
-    The opponent's pawn is ignored, which is the usual convention for this heuristic.
     Returns board_size * board_size if no path exists (should not happen under legal play).
+    Lengths are cached: they depend only on the walls and on this player's pawn.
     """
-    size = state.board_size
-    start = state.pawns[player]
-    goal = state.goal_row(player)
-    if start[0] == goal:
-        return 0
-
-    seen = {start}
-    queue: deque[tuple[tuple[int, int], int]] = deque([(start, 0)])
-    while queue:
-        (r, c), dist = queue.popleft()
-        for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            nr, nc = r + dr, c + dc
-            if not state.on_board(nr, nc) or (nr, nc) in seen:
-                continue
-            if _step_blocked(state, r, c, nr, nc):
-                continue
-            if nr == goal:
-                return dist + 1
-            seen.add((nr, nc))
-            queue.append(((nr, nc), dist + 1))
-    return size * size
+    key = (
+        state.board_size,
+        player,
+        state.pawns[player],
+        state.horizontal_walls,
+        state.vertical_walls,
+    )
+    length = _path_cache.get(key)
+    if length is None:
+        path = shortest_path(state, player)
+        length = state.board_size * state.board_size if path is None else len(path) - 1
+        if len(_path_cache) >= _PATH_CACHE_LIMIT:
+            _path_cache.clear()
+        _path_cache[key] = length
+    return length
 
 
 def evaluate(
@@ -83,5 +74,5 @@ def evaluate(
     wall_diff = state.walls_left[root_player] - state.walls_left[opponent]
 
     path_term = weights.path * (opp_dist - my_dist) / state.board_size
-    wall_term = weights.walls * wall_diff
+    wall_term = weights.walls * wall_diff / state.board_size
     return float(path_term + wall_term)
