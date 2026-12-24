@@ -487,7 +487,4 @@ from ai.search import SearchResult, choose_hard_move, choose_medium_move
 from ui import GameConfig, GameRenderer, MenuScreen
 ```
 
-## Still to come
 
-- Screenshots of the window.
-- A demo video.
