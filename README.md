@@ -1,14 +1,21 @@
+```markdown
 # Quoridor Classical AI
 
 Two-player Quoridor on a square board. Each player moves a pawn or places a wall. The first pawn to reach the opposite side wins.
 
 This repository holds a full rules engine, four classical computer opponents, a Pygame window, match experiments, and a test suite.
 
+- **Source code:** https://github.com/mennatarik/quoridor-classical-ai
+- **Demo video:** https://drive.google.com/drive/folders/1dFcS5J6gywhiBMIqbi_bmvVcKkpbtE1t?usp=sharing
+- **Evaluation notes:** [docs/evaluation_and_experiments.md](docs/evaluation_and_experiments.md)
+- **Final report:** `report.pdf`
+
 ## What this project includes
 
 - A rules engine that enforces pawn steps, jumps, walls, and path checks.
 - Undo and redo for one move, or for a move and the reply together.
 - Four computer opponents: Random, Easy (greedy), Medium (minimax), and Hard (alpha-beta with iterative deepening).
+- Candidate wall filtering and move ordering in `ai/ordering.py` (with iterative-deepening best-move caching).
 - A Pygame window for human vs human and human vs AI.
 - Batch matches, search benchmarks, and charts of the results.
 - 90 tests that cover the engine, the search, the evaluator, and the match runner.
@@ -23,7 +30,7 @@ This repository holds a full rules engine, four classical computer opponents, a 
 | `main.py` | Program entry. Opens the window. |
 | `experiments/` | Match series, search benchmarks, and charts. |
 | `tests/` | 90 tests, all passing. |
-| Screenshots / demo video | Not in the repository yet. |
+| Report & links | `report.pdf` and demo video linked above; add screenshots/GIFs to the repo if desired. |
 
 ## Rules
 
@@ -51,6 +58,7 @@ row 1      .    .    .    .    .
 row 2      .    .    .    .    .
 row 3      .    .    .    .    .
 row 4      .    .    .    .   P1     player 1 starts, player 0 finishes
+
 ```
 
 The picture above is a 5 by 5 board. On a 9 by 9 board the center column is 4, so the pawns start at `(0, 4)` and `(8, 4)`.
@@ -63,6 +71,7 @@ A horizontal wall `(r, c)` lies between row `r` and row `r + 1` and covers colum
    | vertical                      |
    | wall                          |
 (r+1, c)                       (r+1, c+1)
+
 ```
 
 ## Architecture
@@ -125,6 +134,7 @@ flowchart TB
   matches --> rules
   bench --> adapter
   plots --> matches
+
 ```
 
 `apply_action` returns a new `GameState`. The state you passed in does not change. That lets a search try a move and keep the parent position.
@@ -148,6 +158,7 @@ sequenceDiagram
     Main->>History: do(state, AI move)
   end
   Main->>Window: redraw board and HUD
+
 ```
 
 ### Search pipeline
@@ -172,6 +183,7 @@ flowchart LR
   order --> ab
   ab --> eval
   eval --> pick
+
 ```
 
 The search keeps every pawn move. It keeps only the most promising walls: up to 16 at the root and 4 deeper down.
@@ -183,6 +195,7 @@ quoridor-classical-ai/
 ├── main.py                         # window entry: menu, play loop, AI turns
 ├── requirements.txt
 ├── README.md
+├── report.pdf
 ├── docs/
 │   └── evaluation_and_experiments.md
 ├── engine/
@@ -213,16 +226,18 @@ quoridor-classical-ai/
     ├── test_ai.py
     ├── test_evaluator_and_baselines.py
     └── test_experiments.py
+
 ```
 
 ## Setup
 
-Use Python 3.10 or newer.
+Use Python 3.11.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
 ```
 
 On Windows, activate the virtual environment with `.venv\Scripts\activate`.
@@ -240,38 +255,41 @@ The project is a flat layout. Run commands from the repository root, and put tha
 
 ```bash
 export PYTHONPATH=.
+
 ```
 
 On Windows PowerShell:
 
 ```powershell
 $env:PYTHONPATH = "."
+
 ```
 
 ## Play
 
 ```bash
 PYTHONPATH=. python main.py
+
 ```
 
 The menu lets you choose:
 
-- Human vs Human, or Human vs AI
-- AI level: Easy (Random), Easy (Greedy), Medium (Minimax), or Hard (Alpha-Beta)
-- Which side you play: Player 0 at the top, or Player 1 at the bottom
-- Board size: 5, 7, 9, or 11
-- Walls per player: 0 to 15
+* Human vs Human, or Human vs AI
+* AI level: Easy (Random), Easy (Greedy), Medium (Minimax), or Hard (Alpha-Beta)
+* Which side you play: Player 0 at the top, or Player 1 at the bottom
+* Board size: 5, 7, 9, or 11
+* Walls per player: 0 to 15
 
 Press Enter or click **Start Match**.
 
 ### In a match
 
-- Click a highlighted square to move the pawn.
-- Hover a groove between squares to preview a wall. A green ghost is legal. A red ghost is not.
-- Right-click or press Tab to rotate the wall.
-- Press `M` for move mode, `H` for a horizontal wall, `V` for a vertical wall.
-- Undo with Ctrl+Z (Cmd+Z on macOS). Redo with Ctrl+Shift+Z or Ctrl+Y.
-- Press `R` to reset the match. Press Escape to return to the menu.
+* Click a highlighted square to move the pawn.
+* Hover a groove between squares to preview a wall. A green ghost is legal. A red ghost is not.
+* Right-click or press Tab to rotate the wall.
+* Press `M` for move mode, `H` for a horizontal wall, `V` for a vertical wall.
+* Undo with Ctrl+Z (Cmd+Z on macOS). Redo with Ctrl+Shift+Z or Ctrl+Y.
+* Press `R` to reset the match. Press Escape to return to the menu.
 
 Against the computer, undo takes back your move and the reply together. After a game ends, you can play again or return to the menu.
 
@@ -279,17 +297,18 @@ Against the computer, undo takes back your move and the reply together. After a 
 
 ```bash
 PYTHONPATH=. pytest
+
 ```
 
 The tests cover:
 
-- Starting positions, board sizes, and wall budgets
-- Blocked steps, jumps, and diagonal steps
-- Walls that overlap, cross, or seal a goal
-- Undo and redo of one and two plies
-- Breadth-first search and A*
-- Minimax, alpha-beta, move ordering, and the Hard time budget
-- Evaluation, greedy and random play, and match series
+* Starting positions, board sizes, and wall budgets
+* Blocked steps, jumps, and diagonal steps
+* Walls that overlap, cross, or seal a goal
+* Undo and redo of one and two plies
+* Breadth-first search and A*
+* Minimax, alpha-beta, move ordering, and the Hard time budget
+* Evaluation, greedy and random play, and match series
 
 ## Using the engine
 
@@ -299,6 +318,7 @@ from engine import GameState, PawnMove, apply_action, legal_actions
 state = GameState()  # 9 by 9, 10 walls each, player 0 to move
 opening = legal_actions(state)
 state = apply_action(state, PawnMove(0, (0, 4), (1, 4)))
+
 ```
 
 `legal_actions` returns pawn moves and wall moves for the player about to move. After a winner is set, it returns an empty tuple. `apply_action` raises `ValueError` for an illegal move.
@@ -318,12 +338,14 @@ state = history.undo(state, plies=1)   # wall comes off, player 1 to move
 state = history.redo(state, plies=1)   # wall returns
 state = history.undo(state, plies=2)   # both moves come off
 history.clear()
+
 ```
 
 A smaller board is the same object with different numbers:
 
 ```python
 state = GameState(board_size=5, walls_per_player=3)
+
 ```
 
 Allowed board sizes are 5, 7, 9, and 11. `board_size=9` and `walls_per_player=10` are the defaults.
@@ -336,6 +358,7 @@ from engine.pathfinder import astar_path, path_exists, shortest_path
 path = shortest_path(state, player=0)   # BFS to any square on the goal row
 same = astar_path(state, player=0)      # A* with remaining rows as the heuristic
 ok = path_exists(state, player=0)
+
 ```
 
 Both searches ignore the opponent pawn. A pawn can be jumped, so only walls remove edges.
@@ -354,6 +377,7 @@ state = apply_action(state, choose_random_move(state))  # Random
 state = apply_action(state, choose_greedy_move(state))  # Easy
 state = apply_action(state, medium_move(state))         # Medium: minimax, depth 3
 state = apply_action(state, hard_move(state))           # Hard: up to 2 seconds
+
 ```
 
 | Name | Function | How it chooses |
@@ -373,20 +397,22 @@ The search uses tuples such as `("move", (row, col))` and `("wall", "h", (row, c
 
 ```text
 score = ( 1.0 * (opponent path - own path) + 1.5 * (own walls left - opponent walls left) ) / board_size
+
 ```
 
 A win scores `+10000`. A loss scores `-10000`. Distances come from a wall-aware breadth-first search that ignores the other pawn. Both terms are divided by `board_size`, so a spare wall is worth 1.5 steps on every board.
 
-The wall weight was tuned on a 9 by 9 board. Details are in [docs/evaluation_and_experiments.md](docs/evaluation_and_experiments.md).
+The wall weight was tuned on a 9 by 9 board (and a `5×5` weight-flip example from `0.2` to `1.5`/`3.2` is included). Details are in [docs/evaluation_and_experiments.md](https://www.google.com/search?q=docs/evaluation_and_experiments.md).
 
 ### Move ordering
 
 The search tries stronger moves first so alpha-beta can cut more branches:
 
-- An immediate winning step comes first.
-- Pawn moves that get closer to the goal come before sideways or backward steps.
-- Jumps get a small bonus.
-- Walls that lengthen the opponent's path are kept. Remaining wall slots go to walls near the opponent.
+* An immediate winning step comes first.
+* Pawn moves that get closer to the goal come before sideways or backward steps.
+* Jumps get a small bonus.
+* Walls that lengthen the opponent's path are kept (up to 16 at the root and 4 deeper down). Remaining wall slots go to walls near the opponent.
+* A cache keeps the previous iteration's best move near the front during iterative deepening.
 
 ## Experiments
 
@@ -397,6 +423,7 @@ PYTHONPATH=. python -m experiments.run_matches          # 50 games per pairing, 
 PYTHONPATH=. python -m experiments.run_matches --games 4
 PYTHONPATH=. python -m experiments.benchmark_search     # pruning and depth, about 1 minute
 PYTHONPATH=. python -m experiments.plots                # charts and tables from the saved results
+
 ```
 
 ### Match series
@@ -415,11 +442,11 @@ PYTHONPATH=. python -m experiments.plots                # charts and tables from
 
 The runner plays these pairings, and it swaps who moves first every game:
 
-- Easy vs Medium
-- Easy vs Hard
-- Medium vs Hard
-- Hard vs Random
-- Hard vs Greedy
+* Easy vs Medium
+* Easy vs Hard
+* Medium vs Hard
+* Hard vs Random
+* Hard vs Greedy
 
 Easy is the greedy baseline. Draws count as half a win. Medium and Hard are deterministic, so each pair of games starts with the same four random legal moves, and the two AIs swap sides for the second game.
 
@@ -429,33 +456,29 @@ Results already saved on a 9 by 9 board with 10 walls each, 50 games per pairing
 
 | Pairing | Result | Target |
 | --- | --- | --- |
-| Easy vs Medium | 7 - 43 | |
-| Easy vs Hard | 1 - 49 | |
-| Medium vs Hard | 11 - 39 | |
+| Easy vs Medium | 7 - 43 |  |
+| Easy vs Hard | 1 - 49 |  |
+| Medium vs Hard | 11 - 39 |  |
 | Hard vs Random | 50 - 0 | at least 90%, met |
 | Hard vs Greedy | 49 - 1 | at least 70%, met |
 
-![Win rates](experiments/results/match_win_rates.png)
-
 ### Search benchmarks
 
-`benchmark_search` measures two things on eight positions reached by random play:
+`benchmark_search` measures two things on 20 positions reached by random play on a 9 by 9 board:
 
-- Nodes visited with and without alpha-beta pruning
-- Depth Hard finishes at 0.5 s, 1 s, and 2 s
+* Nodes visited with and without alpha-beta pruning (`235 / 1,547 / 9,518` without pruning vs. `235 / 530 / 1,925` with pruning at depths 1–3; **65.7%** reduction at depth 2 and **79.8%** at depth 3, with identical scores)
+* Depth Hard finishes at 0.5 s, 1 s, and 2 s (mean depths **7.5**, **8.9**, and **10.2** plies; minimum **3** at 2 s)
 
-![Nodes with and without pruning](experiments/results/benchmark_pruning.png)
-
-![Depth reached by Hard](experiments/results/benchmark_deepening.png)
+On the same 20 positions at depth 3 with alpha-beta enabled, disabling move ordering and candidate wall filtering (`use_ordering=False`) explored **109,353** nodes versus **1,925** with `use_ordering=True` (**98.2%** reduction, ~56.8× fewer nodes; reflects combined wall filtering and ordering).
 
 `plots` writes:
 
-- `experiments/results/match_win_rates.png`
-- `experiments/results/match_summary.md`
-- `experiments/results/benchmark_pruning.png`
-- `experiments/results/benchmark_deepening.png`
+* `experiments/results/match_win_rates.png`
+* `experiments/results/match_summary.md`
+* `experiments/results/benchmark_pruning.png`
+* `experiments/results/benchmark_deepening.png`
 
-The method, tuning, and limits are in [docs/evaluation_and_experiments.md](docs/evaluation_and_experiments.md).
+The method, tuning, surprises, and limits are in [docs/evaluation_and_experiments.md](https://www.google.com/search?q=docs/evaluation_and_experiments.md).
 
 ## Public APIs
 
@@ -470,6 +493,7 @@ from engine import (
     apply_action,
     legal_actions,
 )
+
 ```
 
 ### AI
@@ -479,12 +503,16 @@ from ai.baselines import choose_greedy_move, choose_random_move
 from ai.engine_adapter import hard_move, hard_search, medium_move
 from ai.evaluator import evaluate, shortest_path_length
 from ai.search import SearchResult, choose_hard_move, choose_medium_move
+
 ```
 
 ### Window
 
 ```python
 from ui import GameConfig, GameRenderer, MenuScreen
+
 ```
 
+```
 
+```
